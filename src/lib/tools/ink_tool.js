@@ -1,6 +1,7 @@
 import { BaseTool } from "./base_tool"
 import { CoordinateTransformer } from "../coordinate_transformer"
 import { ColorPicker } from "../ui/color_picker"
+import { isAnnotationUi } from "../ui/annotation_ui"
 import { AnnotationType } from "../annotation_types"
 
 // Time to wait before saving a batch of ink strokes (ms)
@@ -73,10 +74,11 @@ export class InkTool extends BaseTool {
 
   _onTouchStart(event) {
     // Prevent scroll when touching the PDF page
-    // But allow touches on annotations to pass through so they can be selected
+    // But let touches on annotations and their controls through: cancelling
+    // one would swallow the click that selects, closes or deletes
     const touch = event.touches[0]
     const target = document.elementFromPoint(touch.clientX, touch.clientY)
-    if (target?.closest(".pdf-page") && !target?.closest(".annotation-edit-toolbar") && !target?.closest(".annotation")) {
+    if (target?.closest(".pdf-page") && !isAnnotationUi(target)) {
       event.preventDefault()
     }
   }
@@ -105,8 +107,8 @@ export class InkTool extends BaseTool {
     const pageContainer = event.target.closest(".pdf-page")
     if (!pageContainer) return
 
-    // Don't draw on annotations or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) return
+    // Don't draw on annotations or their controls
+    if (isAnnotationUi(event.target)) return
 
     const pageNumber = parseInt(pageContainer.dataset.pageNumber, 10)
 

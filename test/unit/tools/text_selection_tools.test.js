@@ -422,3 +422,41 @@ describe("HighlightTool freehand strokes and failed saves", () => {
     await expect(tool._saveAnnotation({})).resolves.toBeNull()
   })
 })
+
+describe("touches on the annotation detail panel", () => {
+  // Regression: the highlight tool cancels every touch on the page so a finger
+  // draws instead of scrolling. The panel sits inside the page, so its buttons
+  // (close, delete, colour) and anything a host puts in it never got a click.
+  function touchStartOn(host, target) {
+    document.elementFromPoint = vi.fn(() => target)
+    const event = new Event("touchstart", { bubbles: true, cancelable: true })
+    event.touches = [{ clientX: 10, clientY: 10 }]
+    host.pagesContainer.dispatchEvent(event)
+    return event
+  }
+
+  function panelButton(host) {
+    const panel = document.createElement("div")
+    panel.className = "annotation-detail-panel"
+    const button = document.createElement("button")
+    panel.appendChild(button)
+    host.page.appendChild(panel)
+    return button
+  }
+
+  it("leaves a touch on the panel alone", () => {
+    const host = makeHost()
+    const tool = new HighlightTool(host)
+    tool.activate()
+
+    expect(touchStartOn(host, panelButton(host)).defaultPrevented).toBe(false)
+  })
+
+  it("still cancels a touch on the page itself", () => {
+    const host = makeHost()
+    const tool = new HighlightTool(host)
+    tool.activate()
+
+    expect(touchStartOn(host, host.page).defaultPrevented).toBe(true)
+  })
+})

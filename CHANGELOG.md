@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- The annotation detail panel can be closed on a touch screen whichever tool is active. With the highlight or draw tool its buttons did nothing, because those tools cancel every touch on the page so that a finger draws rather than scrolls, and the panel sits inside the page: a cancelled touch never becomes a click. Close, delete, colour, and anything a host renders in the panel were all affected. Touches on the panel are now left alone, as touches on annotations and the edit toolbar already were, and the tools no longer start a stroke or a note from a press inside it.
+- Pressing the page with an annotation tool now lets go of the selected annotation. Deselecting waited for a click, which the highlight, underline and draw tools prevent when a touch starts a stroke or a text selection, so the panel (or edit toolbar) of the previous annotation stayed open over the page until the reader switched to the select tool. The select tool still deselects on click only, since there a press may be the start of a scroll.
+
 ## [0.7.1] - 2026-11-22
 
 ### Fixed

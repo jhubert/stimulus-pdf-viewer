@@ -4,6 +4,7 @@ import { Watermark } from "./watermark"
 import { DownloadManager } from "./download_manager"
 import { AnnotationEditToolbar } from "./ui/annotation_edit_toolbar"
 import { AnnotationDetailPanel } from "./ui/annotation_detail_panel"
+import { isAnnotationUi } from "./ui/annotation_ui"
 import { UndoBar } from "./ui/undo_bar"
 import { ColorPicker } from "./ui/color_picker"
 import { sanitizeColor } from "./color_utils"
@@ -315,13 +316,24 @@ export class PdfViewer {
     // Deselect annotation when clicking outside
     this.pagesContainer.addEventListener("click", (e) => {
       // Don't deselect if clicking on an annotation, edit toolbar, or detail panel
-      if (e.target.closest(".annotation") || e.target.closest(".annotation-edit-toolbar") || e.target.closest(".annotation-detail-panel")) {
+      if (isAnnotationUi(e.target)) {
         return
       }
       // Skip if an annotation was just created (click follows pointerup from text selection)
       if (this._suppressClickDeselect) {
         return
       }
+      this._deselectAnnotation()
+    }, { signal })
+
+    // With an annotation tool, pressing the page starts the next annotation, so
+    // let go of the selected one then. Waiting for the click above is not
+    // enough: these tools cancel the touch that starts a stroke or a text
+    // selection, and a cancelled touch never becomes a click. The select tool
+    // keeps to the click, because there a press may be the start of a scroll.
+    this.pagesContainer.addEventListener("pointerdown", (e) => {
+      if (this.currentMode === ToolMode.SELECT || !this.selectedAnnotation) return
+      if (isAnnotationUi(e.target)) return
       this._deselectAnnotation()
     }, { signal })
 

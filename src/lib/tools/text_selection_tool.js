@@ -1,5 +1,6 @@
 import { BaseTool } from "./base_tool"
 import { CoordinateTransformer } from "../coordinate_transformer"
+import { isAnnotationUi } from "../ui/annotation_ui"
 
 /**
  * TextSelectionTool - Base class for tools that work with text selection.
@@ -66,8 +67,8 @@ export class TextSelectionTool extends BaseTool {
   }
 
   onPointerDown(event) {
-    // Ignore clicks on annotations or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) {
+    // Ignore presses on annotations and their controls
+    if (isAnnotationUi(event.target)) {
       return
     }
 

@@ -357,6 +357,32 @@ describe("InkTool", () => {
   })
 
 
+  describe("touches on the annotation detail panel", () => {
+    function touchStartOn(target) {
+      document.elementFromPoint = vi.fn(() => target)
+      const event = new Event("touchstart", { bubbles: true, cancelable: true })
+      event.touches = [{ clientX: 10, clientY: 10 }]
+      host.pagesContainer.dispatchEvent(event)
+      return event
+    }
+
+    it("leaves a touch on the panel alone, so its buttons still get a click", () => {
+      const panel = document.createElement("div")
+      panel.className = "annotation-detail-panel"
+      const button = panel.appendChild(document.createElement("button"))
+      host.page.appendChild(panel)
+      tool.activate()
+
+      expect(touchStartOn(button).defaultPrevented).toBe(false)
+    })
+
+    it("still cancels a touch on the page itself", () => {
+      tool.activate()
+
+      expect(touchStartOn(host.page).defaultPrevented).toBe(true)
+    })
+  })
+
   describe("more than one pointer", () => {
     function pointer(type, pointerId, x, y, target = host.page) {
       return {

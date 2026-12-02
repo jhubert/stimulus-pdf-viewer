@@ -1,5 +1,6 @@
 import { TextSelectionTool } from "./text_selection_tool"
 import { ColorPicker } from "../ui/color_picker"
+import { isAnnotationUi } from "../ui/annotation_ui"
 import { AnnotationType, FREE_HIGHLIGHT_SUBJECT } from "../annotation_types"
 
 export class HighlightTool extends TextSelectionTool {
@@ -44,8 +45,9 @@ export class HighlightTool extends TextSelectionTool {
     }
 
     // Also prevent for any touch on the PDF page (for freehand drawing)
-    // But allow touches on annotations to pass through so they can be selected
-    if (target?.closest(".pdf-page") && !target?.closest(".annotation-edit-toolbar") && !target?.closest(".annotation")) {
+    // But let touches on annotations and their controls through: cancelling
+    // one would swallow the click that selects, closes or deletes
+    if (target?.closest(".pdf-page") && !isAnnotationUi(target)) {
       event.preventDefault()
     }
   }
@@ -89,8 +91,8 @@ export class HighlightTool extends TextSelectionTool {
     // finger) must not restart it; that would orphan the preview canvas
     if (this.isFreehand) return
 
-    // Ignore clicks on annotations or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) {
+    // Ignore presses on annotations and their controls
+    if (isAnnotationUi(event.target)) {
       return
     }
 

@@ -361,6 +361,63 @@ describe("PdfViewer", () => {
     })
   })
 
+  describe("dismissing the detail panel from an annotation tool", () => {
+    // Regression: the panel could only be closed from the select tool on a
+    // touch screen. The annotation tools cancel the touch that starts a stroke
+    // or a text selection, so the click that deselects never arrived.
+    function press(element) {
+      const event = new Event("pointerdown", { bubbles: true })
+      Object.assign(event, { clientX: 10, clientY: 10, pointerId: 1, pointerType: "touch" })
+      element.dispatchEvent(event)
+    }
+
+    async function withPanelOpen(mode) {
+      const { viewer } = await makeViewer({ annotations: [note({ page: 1 })], options: { detailPanel: true } })
+      const page = renderPage(viewer)
+      page.setPointerCapture = vi.fn()
+      viewer.setTool(mode)
+      annotationsIn(page)[0].click()
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+      return { viewer, page }
+    }
+
+    it.each([
+      ToolMode.HIGHLIGHT, ToolMode.UNDERLINE, ToolMode.NOTE, ToolMode.INK
+    ])("closes when the page is pressed with the %s tool", async (mode) => {
+      const { viewer, page } = await withPanelOpen(mode)
+
+      press(page)
+
+      expect(viewer.selectedAnnotation).toBeNull()
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(false)
+      viewer.destroy()
+    })
+
+    it("stays open when the press is inside the panel", async () => {
+      const { viewer } = await withPanelOpen(ToolMode.HIGHLIGHT)
+
+      press(viewer.annotationDetailPanel.element.querySelector(".annotation-detail-body"))
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+
+    it("stays open when the press is on an annotation", async () => {
+      const { viewer, page } = await withPanelOpen(ToolMode.HIGHLIGHT)
+
+      press(annotationsIn(page)[0])
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+
+    it("leaves the select tool alone, where a press may be the start of a scroll", async () => {
+      const { viewer, page } = await withPanelOpen(ToolMode.SELECT)
+
+      press(page)
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+  })
+
   describe("navigation delegation", () => {
     it("reports page count, current page, and scale from the core viewer", async () => {
       const { viewer } = await makeViewer()
