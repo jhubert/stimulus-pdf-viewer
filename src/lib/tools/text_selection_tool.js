@@ -1,5 +1,6 @@
 import { BaseTool } from "./base_tool"
 import { CoordinateTransformer } from "../coordinate_transformer"
+import { isAnnotationUi } from "../ui/annotation_ui"
 
 /**
  * TextSelectionTool - Base class for tools that work with text selection.
@@ -30,6 +31,10 @@ export class TextSelectionTool extends BaseTool {
    */
   getModeClass() {
     return ""
+  }
+
+  get marksByDragging() {
+    return true
   }
 
   onActivate() {
@@ -66,8 +71,8 @@ export class TextSelectionTool extends BaseTool {
   }
 
   onPointerDown(event) {
-    // Ignore clicks on annotations or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) {
+    // Ignore presses on annotations and their controls
+    if (isAnnotationUi(event.target)) {
       return
     }
 
@@ -191,6 +196,10 @@ export class TextSelectionTool extends BaseTool {
   }
 
   _onTouchStart(event) {
+    // With a pen in use, a finger scrolls (but not while the pen is selecting,
+    // when it is the hand that holds the pen)
+    if (!this.isTouchTextSelecting && this._isFingerLeftToScroll(event)) return
+
     // Only prevent default when touching text elements or during active selection
     const touch = event.touches[0]
     const target = document.elementFromPoint(touch.clientX, touch.clientY)
@@ -207,6 +216,9 @@ export class TextSelectionTool extends BaseTool {
       event.preventDefault()
       return
     }
+
+    // With a pen in use, a finger over text is scrolling
+    if (this._isFingerLeftToScroll(event)) return
 
     // Also prevent if currently touching a text element
     const touch = event.touches[0]

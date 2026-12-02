@@ -1,6 +1,7 @@
 import { BaseTool } from "./base_tool"
 import { CoordinateTransformer } from "../coordinate_transformer"
 import { ColorPicker } from "../ui/color_picker"
+import { isAnnotationUi } from "../ui/annotation_ui"
 import { Icons } from "../ui/icons"
 import { AnnotationType } from "../annotation_types"
 
@@ -27,8 +28,8 @@ export class NoteTool extends BaseTool {
     const pageContainer = event.target.closest(".pdf-page")
     if (!pageContainer) return
 
-    // Don't create note if clicking on an existing annotation or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) return
+    // Don't create a note on an existing annotation or its controls
+    if (isAnnotationUi(event.target)) return
 
     const pageNumber = parseInt(pageContainer.dataset.pageNumber, 10)
     const coords = this.transformer.screenToPdf(event, pageNumber)

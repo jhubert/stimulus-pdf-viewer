@@ -4,6 +4,7 @@ import { Watermark } from "./watermark"
 import { DownloadManager } from "./download_manager"
 import { AnnotationEditToolbar } from "./ui/annotation_edit_toolbar"
 import { AnnotationDetailPanel } from "./ui/annotation_detail_panel"
+import { isAnnotationUi } from "./ui/annotation_ui"
 import { UndoBar } from "./ui/undo_bar"
 import { ColorPicker } from "./ui/color_picker"
 import { sanitizeColor } from "./color_utils"
@@ -52,6 +53,7 @@ export class PdfViewer {
 
     this.currentTool = null
     this.currentMode = ToolMode.SELECT
+    this.penInUse = false // Set once a pen touches the document
     // True once an encrypted document is loaded: annotations and annotated
     // download are disabled (pdf-lib can't open encrypted files)
     this.readOnly = false
@@ -315,7 +317,7 @@ export class PdfViewer {
     // Deselect annotation when clicking outside
     this.pagesContainer.addEventListener("click", (e) => {
       // Don't deselect if clicking on an annotation, edit toolbar, or detail panel
-      if (e.target.closest(".annotation") || e.target.closest(".annotation-edit-toolbar") || e.target.closest(".annotation-detail-panel")) {
+      if (isAnnotationUi(e.target)) {
         return
       }
       // Skip if an annotation was just created (click follows pointerup from text selection)
@@ -324,6 +326,28 @@ export class PdfViewer {
       }
       this._deselectAnnotation()
     }, { signal })
+
+    // With an annotation tool, pressing the page starts the next annotation, so
+    // let go of the selected one then. Waiting for the click above is not
+    // enough: these tools cancel the touch that starts a stroke or a text
+    // selection, and a cancelled touch never becomes a click. The select tool
+    // keeps to the click, because there a press may be the start of a scroll.
+    // A finger the tool leaves to scroll (see below) is in the same position.
+    this.pagesContainer.addEventListener("pointerdown", (e) => {
+      if (this.currentMode === ToolMode.SELECT || !this.selectedAnnotation) return
+      if (isAnnotationUi(e.target)) return
+      if (this.currentTool?._isFingerLeftToScroll(e)) return
+      this._deselectAnnotation()
+    }, { signal })
+
+    // Once a pen (an Apple Pencil, a Surface Pen) has touched the document,
+    // the reader is marking with it, so the tools that mark by dragging leave
+    // fingers to scroll and zoom. Until then a finger marks, which is all a
+    // reader without a pen has. In the capture phase, so the tools already
+    // know by the time they see the pen's own press.
+    this.pagesContainer.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "pen") this.penInUse = true
+    }, { signal, capture: true })
 
     // Ctrl/Cmd+Z restores the annotation the undo bar is offering. Only while
     // the bar is showing, and never while typing, where it is the field's own undo.

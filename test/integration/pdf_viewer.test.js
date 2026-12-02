@@ -361,6 +361,154 @@ describe("PdfViewer", () => {
     })
   })
 
+  describe("dismissing the detail panel from an annotation tool", () => {
+    // Regression: the panel could only be closed from the select tool on a
+    // touch screen. The annotation tools cancel the touch that starts a stroke
+    // or a text selection, so the click that deselects never arrived.
+    function press(element) {
+      const event = new Event("pointerdown", { bubbles: true })
+      Object.assign(event, { clientX: 10, clientY: 10, pointerId: 1, pointerType: "touch" })
+      element.dispatchEvent(event)
+    }
+
+    async function withPanelOpen(mode) {
+      const { viewer } = await makeViewer({ annotations: [note({ page: 1 })], options: { detailPanel: true } })
+      const page = renderPage(viewer)
+      page.setPointerCapture = vi.fn()
+      viewer.setTool(mode)
+      annotationsIn(page)[0].click()
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+      return { viewer, page }
+    }
+
+    it.each([
+      ToolMode.HIGHLIGHT, ToolMode.UNDERLINE, ToolMode.NOTE, ToolMode.INK
+    ])("closes when the page is pressed with the %s tool", async (mode) => {
+      const { viewer, page } = await withPanelOpen(mode)
+
+      press(page)
+
+      expect(viewer.selectedAnnotation).toBeNull()
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(false)
+      viewer.destroy()
+    })
+
+    it("stays open when the press is inside the panel", async () => {
+      const { viewer } = await withPanelOpen(ToolMode.HIGHLIGHT)
+
+      press(viewer.annotationDetailPanel.element.querySelector(".annotation-detail-body"))
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+
+    it("stays open when the press is on an annotation", async () => {
+      const { viewer, page } = await withPanelOpen(ToolMode.HIGHLIGHT)
+
+      press(annotationsIn(page)[0])
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+
+    it("leaves the select tool alone, where a press may be the start of a scroll", async () => {
+      const { viewer, page } = await withPanelOpen(ToolMode.SELECT)
+
+      press(page)
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+    })
+  })
+
+  describe("a pen in use", () => {
+    function press(element, pointerType) {
+      const event = new Event("pointerdown", { bubbles: true })
+      Object.assign(event, { clientX: 10, clientY: 10, pointerId: 1, pointerType })
+      element.dispatchEvent(event)
+    }
+
+    async function withPage(mode) {
+      const { viewer } = await makeViewer({ annotations: [note({ page: 1 })], options: { detailPanel: true } })
+      const page = renderPage(viewer)
+      page.setPointerCapture = vi.fn()
+      viewer.setTool(mode)
+      return { viewer, page }
+    }
+
+    it("is not assumed", async () => {
+      const { viewer, page } = await withPage(ToolMode.INK)
+
+      press(page, "touch")
+      press(page, "mouse")
+
+      expect(viewer.penInUse).toBe(false)
+      viewer.destroy()
+    })
+
+    it("is noticed when a pen touches the page, whichever tool is active", async () => {
+      const { viewer, page } = await withPage(ToolMode.SELECT)
+
+      press(page, "pen")
+
+      expect(viewer.penInUse).toBe(true)
+      viewer.destroy()
+    })
+
+    it("is noticed on a press inside the detail panel, which keeps presses from the tools", async () => {
+      const { viewer, page } = await withPage(ToolMode.INK)
+      annotationsIn(page)[0].click()
+
+      press(viewer.annotationDetailPanel.element.querySelector(".annotation-detail-body"), "pen")
+
+      expect(viewer.penInUse).toBe(true)
+      viewer.destroy()
+    })
+
+    it("stops a finger drawing from then on, and lets the pen draw its own first stroke", async () => {
+      const { viewer, page } = await withPage(ToolMode.INK)
+
+      press(page, "pen")
+      expect(viewer.tools[ToolMode.INK].isDrawing).toBe(true)
+      viewer.tools[ToolMode.INK]._cleanupCurrentStroke()
+
+      press(page, "touch")
+      expect(viewer.tools[ToolMode.INK].isDrawing).toBe(false)
+      viewer.destroy()
+    })
+
+    it.each([
+      ToolMode.HIGHLIGHT, ToolMode.UNDERLINE, ToolMode.INK
+    ])("keeps the detail panel open under a finger with the %s tool, where the press may be the start of a scroll", async (mode) => {
+      const { viewer, page } = await withPage(mode)
+      annotationsIn(page)[0].click()
+      press(viewer.annotationDetailPanel.element.querySelector(".annotation-detail-body"), "pen")
+
+      press(page, "touch")
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(true)
+      viewer.destroy()
+    })
+
+    it("still closes the detail panel when the pen presses the page", async () => {
+      const { viewer, page } = await withPage(ToolMode.INK)
+      annotationsIn(page)[0].click()
+
+      press(page, "pen")
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(false)
+      viewer.destroy()
+    })
+
+    it("leaves the add-note tool to fingers, since a tap doesn't fight with scrolling", async () => {
+      const { viewer, page } = await withPage(ToolMode.NOTE)
+      annotationsIn(page)[0].click()
+      press(viewer.annotationDetailPanel.element.querySelector(".annotation-detail-body"), "pen")
+
+      press(page, "touch")
+
+      expect(viewer.annotationDetailPanel.isVisible()).toBe(false)
+      viewer.destroy()
+    })
+  })
+
   describe("navigation delegation", () => {
     it("reports page count, current page, and scale from the core viewer", async () => {
       const { viewer } = await makeViewer()

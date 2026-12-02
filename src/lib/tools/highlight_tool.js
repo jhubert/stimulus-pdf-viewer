@@ -1,5 +1,6 @@
 import { TextSelectionTool } from "./text_selection_tool"
 import { ColorPicker } from "../ui/color_picker"
+import { isAnnotationUi } from "../ui/annotation_ui"
 import { AnnotationType, FREE_HIGHLIGHT_SUBJECT } from "../annotation_types"
 
 export class HighlightTool extends TextSelectionTool {
@@ -12,6 +13,7 @@ export class HighlightTool extends TextSelectionTool {
     this.freehandPageNumber = null
     this.freehandCanvas = null
     this.freehandPointerId = null // The pointer drawing the current stroke
+    this.freehandPointerType = null
 
     // Default freehand thickness (in pixels)
     this.freehandThickness = 24
@@ -34,6 +36,11 @@ export class HighlightTool extends TextSelectionTool {
 
   // Override base class touch handlers to also handle freehand drawing
   _onTouchStart(event) {
+    // With a pen in use, a finger scrolls (but not while the pen is marking,
+    // when it is the hand that holds the pen)
+    const marking = this.isTouchTextSelecting || this.isFreehand
+    if (!marking && this._isFingerLeftToScroll(event)) return
+
     const touch = event.touches[0]
     const target = document.elementFromPoint(touch.clientX, touch.clientY)
     const isTextElement = target?.matches(".textLayer span, .textLayer br")
@@ -44,8 +51,9 @@ export class HighlightTool extends TextSelectionTool {
     }
 
     // Also prevent for any touch on the PDF page (for freehand drawing)
-    // But allow touches on annotations to pass through so they can be selected
-    if (target?.closest(".pdf-page") && !target?.closest(".annotation-edit-toolbar") && !target?.closest(".annotation")) {
+    // But let touches on annotations and their controls through: cancelling
+    // one would swallow the click that selects, closes or deletes
+    if (target?.closest(".pdf-page") && !isAnnotationUi(target)) {
       event.preventDefault()
     }
   }
@@ -56,6 +64,9 @@ export class HighlightTool extends TextSelectionTool {
       event.preventDefault()
       return
     }
+
+    // With a pen in use, a finger over text is scrolling
+    if (this._isFingerLeftToScroll(event)) return
 
     // Also prevent if currently touching a text element
     const touch = event.touches[0]
@@ -86,11 +97,16 @@ export class HighlightTool extends TextSelectionTool {
 
   onPointerDown(event) {
     // A second pointer while a stroke is in progress (a resting palm, another
-    // finger) must not restart it; that would orphan the preview canvas
-    if (this.isFreehand) return
+    // finger) must not restart it; that would orphan the preview canvas.
+    // The exception is a pen landing while a finger is drawing: that "finger"
+    // is the hand settling ahead of the pen tip, so the pen takes over.
+    if (this.isFreehand) {
+      if (this.freehandPointerType !== "touch" || event.pointerType !== "pen") return
+      this._cleanupFreehand()
+    }
 
-    // Ignore clicks on annotations or the edit toolbar
-    if (event.target.closest(".annotation") || event.target.closest(".annotation-edit-toolbar")) {
+    // Ignore presses on annotations and their controls
+    if (isAnnotationUi(event.target)) {
       return
     }
 
@@ -196,6 +212,7 @@ export class HighlightTool extends TextSelectionTool {
     this.freehandPageNumber = parseInt(pageContainer.dataset.pageNumber, 10)
     this.isFreehand = true
     this.freehandPointerId = event.pointerId
+    this.freehandPointerType = event.pointerType
     this.freehandPoints = [{ x: event.clientX, y: event.clientY }]
 
     // Add drawing state class to maintain cursor during drag
@@ -271,6 +288,7 @@ export class HighlightTool extends TextSelectionTool {
   _cleanupFreehand() {
     this.isFreehand = false
     this.freehandPointerId = null
+    this.freehandPointerType = null
     this.freehandPoints = []
     this.freehandPageNumber = null
 

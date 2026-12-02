@@ -422,3 +422,176 @@ describe("HighlightTool freehand strokes and failed saves", () => {
     await expect(tool._saveAnnotation({})).resolves.toBeNull()
   })
 })
+
+describe("touches on the annotation detail panel", () => {
+  // Regression: the highlight tool cancels every touch on the page so a finger
+  // draws instead of scrolling. The panel sits inside the page, so its buttons
+  // (close, delete, colour) and anything a host puts in it never got a click.
+  function touchStartOn(host, target) {
+    document.elementFromPoint = vi.fn(() => target)
+    const event = new Event("touchstart", { bubbles: true, cancelable: true })
+    event.touches = [{ clientX: 10, clientY: 10 }]
+    host.pagesContainer.dispatchEvent(event)
+    return event
+  }
+
+  function panelButton(host) {
+    const panel = document.createElement("div")
+    panel.className = "annotation-detail-panel"
+    const button = document.createElement("button")
+    panel.appendChild(button)
+    host.page.appendChild(panel)
+    return button
+  }
+
+  it("leaves a touch on the panel alone", () => {
+    const host = makeHost()
+    const tool = new HighlightTool(host)
+    tool.activate()
+
+    expect(touchStartOn(host, panelButton(host)).defaultPrevented).toBe(false)
+  })
+
+  it("still cancels a touch on the page itself", () => {
+    const host = makeHost()
+    const tool = new HighlightTool(host)
+    tool.activate()
+
+    expect(touchStartOn(host, host.page).defaultPrevented).toBe(true)
+  })
+})
+
+describe.each([
+  ["HighlightTool", HighlightTool],
+  ["UnderlineTool", UnderlineTool]
+])("%s with a pen in use", (_name, Tool) => {
+  // Once a pen has touched the document (PdfViewer#penInUse), fingers scroll
+  // and zoom and only the pen marks.
+  let host, tool, span
+
+  function dispatchPointer(name, type, target, pointerId = 1) {
+    const event = new Event(name, { bubbles: true, cancelable: true })
+    Object.assign(event, { pointerType: type, pointerId, clientX: 150, clientY: 100 })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  function touch(name, target, touchType) {
+    document.elementFromPoint = vi.fn(() => target)
+    const event = new Event(name, { bubbles: true, cancelable: true })
+    const contact = { clientX: 10, clientY: 10, touchType }
+    event.touches = [contact]
+    event.changedTouches = [contact]
+    host.pagesContainer.dispatchEvent(event)
+    return event
+  }
+
+  beforeEach(() => {
+    host = makeHost()
+    span = document.createElement("span")
+    host.textLayer.appendChild(span)
+    for (const el of [host.page, host.textLayer, span]) {
+      el.setPointerCapture = vi.fn()
+      el.hasPointerCapture = vi.fn(() => false)
+    }
+    document.caretRangeFromPoint = vi.fn(() => null)
+    tool = new Tool(host)
+    tool.activate()
+  })
+
+  it("a finger on text still selects before any pen has been seen", () => {
+    dispatchPointer("pointerdown", "touch", span)
+
+    expect(tool.isSelectingText).toBe(true)
+    expect(touch("touchstart", span, "direct").defaultPrevented).toBe(true)
+  })
+
+  it("a finger on text no longer starts a selection", () => {
+    host.penInUse = true
+
+    dispatchPointer("pointerdown", "touch", span)
+
+    expect(tool.isSelectingText).toBe(false)
+    expect(host.pagesContainer.classList.contains("is-selecting-text")).toBe(false)
+  })
+
+  it("leaves a finger's touch on text alone, so it scrolls", () => {
+    host.penInUse = true
+
+    expect(touch("touchstart", span, "direct").defaultPrevented).toBe(false)
+    expect(touch("touchmove", span, "direct").defaultPrevented).toBe(false)
+  })
+
+  it("still cancels the pen's own touch on text", () => {
+    host.penInUse = true
+
+    expect(touch("touchstart", span, "stylus").defaultPrevented).toBe(true)
+  })
+
+  it("the pen still selects", () => {
+    host.penInUse = true
+
+    dispatchPointer("pointerdown", "pen", span)
+
+    expect(tool.isSelectingText).toBe(true)
+  })
+
+  it("a lifted finger doesn't end the pen's selection", () => {
+    host.penInUse = true
+    dispatchPointer("pointerdown", "pen", span, 1)
+
+    dispatchPointer("pointerup", "touch", host.page, 2)
+
+    expect(tool.isSelectingText).toBe(true)
+  })
+})
+
+describe("HighlightTool freehand with a pen in use", () => {
+  let host, tool
+
+  function dispatchPointer(name, type, pointerId, x, y) {
+    const event = new Event(name, { bubbles: true, cancelable: true })
+    Object.assign(event, { pointerType: type, pointerId, clientX: x, clientY: y })
+    host.page.dispatchEvent(event)
+    return event
+  }
+
+  beforeEach(() => {
+    host = makeHost()
+    host.page.setPointerCapture = vi.fn()
+    host.page.hasPointerCapture = vi.fn(() => false)
+    tool = new HighlightTool(host)
+    tool.activate()
+  })
+
+  it("a finger no longer draws a freehand highlight", () => {
+    host.penInUse = true
+
+    dispatchPointer("pointerdown", "touch", 1, 150, 100)
+
+    expect(tool.isFreehand).toBe(false)
+    expect(host.page.querySelectorAll(".freehand-preview")).toHaveLength(0)
+  })
+
+  it("leaves a finger's touch on the page alone, so it scrolls", () => {
+    host.penInUse = true
+    document.elementFromPoint = vi.fn(() => host.page)
+    const event = new Event("touchstart", { bubbles: true, cancelable: true })
+    event.touches = event.changedTouches = [{ clientX: 10, clientY: 10, touchType: "direct" }]
+
+    host.pagesContainer.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it("lets a pen take over from the hand that landed before it", () => {
+    dispatchPointer("pointerdown", "touch", 1, 400, 500)
+    dispatchPointer("pointermove", "touch", 1, 410, 510)
+
+    dispatchPointer("pointerdown", "pen", 2, 150, 100)
+
+    expect(host.page.querySelectorAll(".freehand-preview")).toHaveLength(1)
+    expect(tool.freehandPoints).toEqual([{ x: 150, y: 100 }])
+    expect(tool.freehandPointerId).toBe(2)
+  })
+})
