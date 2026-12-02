@@ -445,6 +445,21 @@ describe("InkTool", () => {
       expect(host.pagesContainer.classList.contains("is-drawing")).toBe(false)
     })
 
+    it("lets a pen take over from the hand that landed before it", () => {
+      // The side of the hand often reaches the glass before the pen tip. Its
+      // "stroke" must not block the pen's, nor be saved.
+      tool.onPointerDown(pointer("touch", 1, 400, 500))
+      tool.onPointerMove(pointer("touch", 1, 405, 505))
+      tool.onPointerDown(pointer("pen", 2, 150, 100))
+      tool.onPointerMove(pointer("pen", 2, 160, 110))
+      tool.onPointerUp(pointer("touch", 1, 405, 505))
+      tool.onPointerUp(pointer("pen", 2, 160, 110))
+
+      expect(host.page.querySelectorAll(".ink-drawing-canvas")).toHaveLength(0)
+      expect(tool.pendingStrokes).toHaveLength(1)
+      expect(tool.pendingStrokes[0].pdfPoints).toEqual([{ x: 50, y: 50 }, { x: 60, y: 60 }])
+    })
+
     it("draws normally again after a pinch", () => {
       tool.onPointerDown(pointer("touch", 1, 150, 100))
       tool.onPointerDown(pointer("touch", 2, 400, 500))
@@ -456,6 +471,100 @@ describe("InkTool", () => {
       tool.onPointerUp(pointer("touch", 3, 220, 230))
 
       expect(tool.pendingStrokes).toHaveLength(1)
+    })
+  })
+
+  describe("with a pen in use", () => {
+    // Once a pen has touched the document (PdfViewer#penInUse), fingers scroll
+    // and zoom and only the pen draws.
+    function dispatchPointer(name, type, pointerId, x, y) {
+      const event = new Event(name, { bubbles: true, cancelable: true })
+      Object.assign(event, { pointerType: type, pointerId, clientX: x, clientY: y })
+      host.page.dispatchEvent(event)
+      return event
+    }
+
+    function touchStart(touchType) {
+      document.elementFromPoint = vi.fn(() => host.page)
+      const event = new Event("touchstart", { bubbles: true, cancelable: true })
+      const touch = { clientX: 10, clientY: 10, touchType }
+      event.touches = [touch]
+      event.changedTouches = [touch]
+      host.pagesContainer.dispatchEvent(event)
+      return event
+    }
+
+    beforeEach(() => {
+      host.page.setPointerCapture = vi.fn()
+      host.page.hasPointerCapture = vi.fn(() => false)
+      tool.activate()
+    })
+
+    it("a finger still draws before any pen has been seen", () => {
+      dispatchPointer("pointerdown", "touch", 1, 150, 100)
+
+      expect(tool.isDrawing).toBe(true)
+      expect(touchStart("direct").defaultPrevented).toBe(true)
+    })
+
+    it("a finger no longer draws", () => {
+      host.penInUse = true
+
+      dispatchPointer("pointerdown", "touch", 1, 150, 100)
+      dispatchPointer("pointermove", "touch", 1, 160, 110)
+      dispatchPointer("pointerup", "touch", 1, 160, 110)
+
+      expect(tool.isDrawing).toBe(false)
+      expect(tool.pendingStrokes).toHaveLength(0)
+      expect(host.page.querySelectorAll(".ink-drawing-canvas")).toHaveLength(0)
+    })
+
+    it("leaves a finger's touch alone, so it scrolls", () => {
+      host.penInUse = true
+
+      expect(touchStart("direct").defaultPrevented).toBe(false)
+    })
+
+    it("still cancels the pen's own touch, so the pen draws rather than scrolls", () => {
+      host.penInUse = true
+
+      expect(touchStart("stylus").defaultPrevented).toBe(true)
+    })
+
+    it("goes by the pointer event where the browser doesn't say which touch is the pen", () => {
+      host.penInUse = true
+
+      dispatchPointer("pointerdown", "touch", 1, 150, 100)
+      expect(touchStart(undefined).defaultPrevented).toBe(false)
+
+      dispatchPointer("pointerdown", "pen", 2, 150, 100)
+      expect(touchStart(undefined).defaultPrevented).toBe(true)
+    })
+
+    it("the pen still draws", () => {
+      host.penInUse = true
+
+      dispatchPointer("pointerdown", "pen", 1, 150, 100)
+      dispatchPointer("pointermove", "pen", 1, 160, 110)
+      dispatchPointer("pointerup", "pen", 1, 160, 110)
+
+      expect(tool.pendingStrokes).toHaveLength(1)
+    })
+
+    it("a mouse still draws", () => {
+      host.penInUse = true
+
+      dispatchPointer("pointerdown", "mouse", 1, 150, 100)
+
+      expect(tool.isDrawing).toBe(true)
+    })
+
+    it("holds the page still under a resting hand while the pen draws", () => {
+      host.penInUse = true
+
+      dispatchPointer("pointerdown", "pen", 1, 150, 100)
+
+      expect(touchStart("direct").defaultPrevented).toBe(true)
     })
   })
 })

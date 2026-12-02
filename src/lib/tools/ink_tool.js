@@ -72,7 +72,15 @@ export class InkTool extends BaseTool {
     this.pdfViewer.pagesContainer.removeEventListener("touchmove", this._onTouchMove)
   }
 
+  get marksByDragging() {
+    return true
+  }
+
   _onTouchStart(event) {
+    // With a pen in use, a finger scrolls (but not while the pen is drawing,
+    // when it is the hand that holds the pen)
+    if (!this.isDrawing && this._isFingerLeftToScroll(event)) return
+
     // Prevent scroll when touching the PDF page
     // But let touches on annotations and their controls through: cancelling
     // one would swallow the click that selects, closes or deletes
@@ -95,12 +103,17 @@ export class InkTool extends BaseTool {
     // that orphaned the first stroke's canvas and mixed both pointers' moves
     // into one stroke. Two fingers are a pinch, so drop the stroke and let the
     // zoom happen; anything else (a palm resting beside the pen) is ignored.
+    // A pen that lands while a finger is drawing takes over: that "finger" is
+    // the hand settling on the glass ahead of the pen tip, so its stroke is
+    // dropped and the pen starts its own.
     if (this.isDrawing) {
-      if (this.activePointerType === "touch" && event.pointerType === "touch") {
+      const fingerDrawing = this.activePointerType === "touch"
+      const penTakesOver = fingerDrawing && event.pointerType === "pen"
+      if (fingerDrawing && (event.pointerType === "touch" || penTakesOver)) {
         this.pdfViewer.pagesContainer.classList.remove("is-drawing")
         this._cleanupCurrentStroke()
       }
-      return
+      if (!penTakesOver) return
     }
 
     // Find which page we're on

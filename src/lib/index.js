@@ -53,6 +53,7 @@ export class PdfViewer {
 
     this.currentTool = null
     this.currentMode = ToolMode.SELECT
+    this.penInUse = false // Set once a pen touches the document
     // True once an encrypted document is loaded: annotations and annotated
     // download are disabled (pdf-lib can't open encrypted files)
     this.readOnly = false
@@ -331,11 +332,22 @@ export class PdfViewer {
     // enough: these tools cancel the touch that starts a stroke or a text
     // selection, and a cancelled touch never becomes a click. The select tool
     // keeps to the click, because there a press may be the start of a scroll.
+    // A finger the tool leaves to scroll (see below) is in the same position.
     this.pagesContainer.addEventListener("pointerdown", (e) => {
       if (this.currentMode === ToolMode.SELECT || !this.selectedAnnotation) return
       if (isAnnotationUi(e.target)) return
+      if (this.currentTool?._isFingerLeftToScroll(e)) return
       this._deselectAnnotation()
     }, { signal })
+
+    // Once a pen (an Apple Pencil, a Surface Pen) has touched the document,
+    // the reader is marking with it, so the tools that mark by dragging leave
+    // fingers to scroll and zoom. Until then a finger marks, which is all a
+    // reader without a pen has. In the capture phase, so the tools already
+    // know by the time they see the pen's own press.
+    this.pagesContainer.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "pen") this.penInUse = true
+    }, { signal, capture: true })
 
     // Ctrl/Cmd+Z restores the annotation the undo bar is offering. Only while
     // the bar is showing, and never while typing, where it is the field's own undo.

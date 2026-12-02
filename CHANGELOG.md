@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Once a pen has touched the document, fingers scroll and zoom and only the pen marks. With the draw, highlight and underline tools a finger had to do both jobs, so those tools took every touch on the page for themselves: a reader with an Apple Pencil could not scroll without switching to the select tool, and the hand resting beside the pen left marks. The viewer now notices the first pen contact (`pointerType: "pen"`, which is what Safari reports for the Pencil and other browsers for a Surface Pen or S Pen) and from then on, for that document, those three tools ignore fingers and stop cancelling their touches. Until a pen is seen nothing changes, so a reader without one draws with a finger as before. A mouse always marks. The add-note tool still takes a tap from either. `PdfViewer#penInUse` says which state the viewer is in. There is no setting.
+- A pen that lands while a finger is mid-stroke takes over. The side of the hand often reaches the glass before the pen tip; its stroke blocked the pen's until it lifted. It is now dropped and the pen starts its own.
+
 ### Fixed
 - The annotation detail panel can be closed on a touch screen whichever tool is active. With the highlight or draw tool its buttons did nothing, because those tools cancel every touch on the page so that a finger draws rather than scrolls, and the panel sits inside the page: a cancelled touch never becomes a click. Close, delete, colour, and anything a host renders in the panel were all affected. Touches on the panel are now left alone, as touches on annotations and the edit toolbar already were, and the tools no longer start a stroke or a note from a press inside it.
 - Pressing the page with an annotation tool now lets go of the selected annotation. Deselecting waited for a click, which the highlight, underline and draw tools prevent when a touch starts a stroke or a text selection, so the panel (or edit toolbar) of the previous annotation stayed open over the page until the reader switched to the select tool. The select tool still deselects on click only, since there a press may be the start of a scroll.
